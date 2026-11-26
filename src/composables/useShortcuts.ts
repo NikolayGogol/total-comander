@@ -158,8 +158,14 @@ export function useShortcuts(options: {
       return
     }
 
-    // F4 - Edit / Shift+F4 - New File
+    // F4 - Edit / Shift+F4 - New File / Ctrl+F4 - Close Tab
     if (e.key === 'F4') {
+      if (e.ctrlKey) {
+        e.preventDefault()
+        closeTab(activePaneId.value, activePaneState.value.activeTabId)
+        showShortcutToast('Ctrl + F4', 'Закрито поточну вкладку')
+        return
+      }
       if (e.shiftKey) {
         e.preventDefault()
         showShortcutToast('Shift + F4', 'Створення нового файлу')

@@ -40,6 +40,9 @@
         @switch-tab="(tabId) => switchTab('left', tabId)"
         @new-tab="newTab('left')"
         @close-tab="(tabId) => closeTab('left', tabId)"
+        @duplicate-tab="(tabId) => duplicateTab('left', tabId)"
+        @close-other-tabs="(tabId) => closeOtherTabs('left', tabId)"
+        @close-tabs-to-right="(tabId) => closeTabsToRight('left', tabId)"
         @update-cursor="(idx) => updateCursor('left', idx)"
         @toggle-select="(p) => toggleSelect('left', p)"
         @select-range="(from, to) => selectRange('left', from, to)"
@@ -68,6 +71,9 @@
         @switch-tab="(tabId) => switchTab('right', tabId)"
         @new-tab="newTab('right')"
         @close-tab="(tabId) => closeTab('right', tabId)"
+        @duplicate-tab="(tabId) => duplicateTab('right', tabId)"
+        @close-other-tabs="(tabId) => closeOtherTabs('right', tabId)"
+        @close-tabs-to-right="(tabId) => closeTabsToRight('right', tabId)"
         @update-cursor="(idx) => updateCursor('right', idx)"
         @toggle-select="(p) => toggleSelect('right', p)"
         @select-range="(from, to) => selectRange('right', from, to)"
@@ -185,13 +191,24 @@
       @action-completed="onUnlockerActionCompleted"
     />
 
-    <!-- Real-time File Transfer Progress Modal (Traffic, Speed, ETA) -->
+    <!-- Real-time File Transfer Progress Modal (Traffic, Speed, ETA, Minimization & Multi-job Tabs) -->
     <FileOperationProgressModal
-      v-if="transferProgressModal.open"
-      :data="transferProgressModal.data"
-      :target-dir="transferProgressModal.targetDir"
-      @cancel="cancelCurrentTransfer"
-      @close="transferProgressModal.open = false"
+      v-if="fileTransfers.focusedTransfer.value"
+      :data="fileTransfers.focusedTransfer.value.data"
+      :target-dir="fileTransfers.focusedTransfer.value.targetDir"
+      :active-transfers="fileTransfers.activeTransfers"
+      @minimize="fileTransfers.minimizeTransfer(fileTransfers.focusedTransfer.value.operationId)"
+      @select-transfer="fileTransfers.selectFocusedTransfer"
+      @cancel="fileTransfers.cancelTransfer(fileTransfers.focusedTransfer.value.operationId)"
+      @close="fileTransfers.closeTransfer(fileTransfers.focusedTransfer.value.operationId)"
+    />
+
+    <!-- Floating Background Transfers Dock (Multiple concurrent background copy/move jobs) -->
+    <BackgroundTransfersWidget
+      :transfers="fileTransfers.minimizedTransfers.value"
+      @maximize="fileTransfers.maximizeTransfer"
+      @cancel="fileTransfers.cancelTransfer"
+      @close="fileTransfers.closeTransfer"
     />
 
     <!-- Open With Modal (ПКМ Відкрити за допомогою...) -->
@@ -251,6 +268,7 @@ import LargeFilesModal from '@/components/LargeFilesModal.vue'
 import FolderSizeModal from '@/components/FolderSizeModal.vue'
 import UnlockerModal from '@/components/UnlockerModal.vue'
 import FileOperationProgressModal from '@/components/FileOperationProgressModal.vue'
+import BackgroundTransfersWidget from '@/components/BackgroundTransfersWidget.vue'
 import OpenWithModal from '@/components/OpenWithModal.vue'
 import RemoteConnectionModal from '@/components/RemoteConnectionModal.vue'
 
@@ -284,7 +302,7 @@ const {
   hasActiveCursorItem,
   getActiveCursorItem,
   getSelectedOrCursorPaths,
-  loadDirectory,
+  initPanes,
   setSort,
   navigatePane,
   goUp,
@@ -297,7 +315,10 @@ const {
   switchTab,
   switchNextTab,
   newTab,
+  duplicateTab,
   closeTab,
+  closeOtherTabs,
+  closeTabsToRight,
   updateCursor,
   toggleSelect,
   selectRange,
@@ -340,8 +361,7 @@ const {
   unlockerModal,
   openWithModal,
   remoteConnectionModal,
-  transferProgressModal,
-  cancelCurrentTransfer,
+  fileTransfers,
   runTransferWithProgress,
   contextMenu,
   openContextMenu,
@@ -435,12 +455,46 @@ function preventDragDefault(e: DragEvent) {
   e.preventDefault()
 }
 
+function handleMouseNavigation(e: MouseEvent) {
+  // e.button === 3: XBUTTON1 (Browser Back)
+  // e.button === 4: XBUTTON2 (Browser Forward)
+  if (e.button === 3 || e.button === 4) {
+    e.preventDefault()
+    e.stopPropagation()
+
+    // If mouse is over a specific pane, navigate that pane (and make it active)
+    const paneCard = (e.target as HTMLElement)?.closest('[data-pane-id]')
+    const targetPaneId = (paneCard?.getAttribute('data-pane-id') as 'left' | 'right') || activePaneId.value
+    if (targetPaneId && activePaneId.value !== targetPaneId) {
+      activePaneId.value = targetPaneId
+    }
+
+    if (e.button === 3) {
+      if (canGoBack(targetPaneId)) {
+        goBack(targetPaneId)
+        showShortcutToast('Mouse Back', 'Назад по історії')
+      }
+    } else if (e.button === 4) {
+      if (canGoForward(targetPaneId)) {
+        goForward(targetPaneId)
+        showShortcutToast('Mouse Forward', 'Вперед по історії')
+      }
+    }
+  }
+}
+
+function preventMouseButtonDefault(e: MouseEvent) {
+  if (e.button === 3 || e.button === 4) {
+    e.preventDefault()
+  }
+}
+
 onMounted(async () => {
   try {
     document.documentElement.setAttribute('data-theme', currentTheme.value)
     const sys = await window.electronAPI.getSystemInfo()
     homeDir.value = sys.homeDir || 'C:\\'
-    await Promise.all([loadDirectory(leftPane, homeDir.value), loadDirectory(rightPane, 'C:\\'), loadDrivesList()])
+    await Promise.all([initPanes(homeDir.value), loadDrivesList()])
 
     // Prevent browser from navigating away on dropped files
     window.addEventListener('dragover', preventDragDefault)
@@ -449,7 +503,11 @@ onMounted(async () => {
     // Global keyboard listener to catch TC hotkeys across the window
     window.addEventListener('keydown', handleGlobalShortcuts)
 
-    // Listen to native Edit Menu commands
+    // Global mouse listener for side buttons 4 & 5 (Back / Forward)
+    window.addEventListener('mouseup', handleMouseNavigation, true)
+    window.addEventListener('mousedown', preventMouseButtonDefault, true)
+
+    // Listen to native Edit Menu and window app commands (including multimedia/mouse back and forward)
     if (window.electronAPI?.onAppCommand) {
       unsubscribeAppCommand = window.electronAPI.onAppCommand((cmd) => {
         const activeEl = document.activeElement as HTMLElement
@@ -481,6 +539,16 @@ onMounted(async () => {
           }
         } else if (cmd === 'refresh') {
           refreshAllPanes()
+        } else if (cmd === 'browser-backward') {
+          if (canGoBack(activePaneId.value)) {
+            goBack(activePaneId.value)
+            showShortcutToast('Mouse Back', 'Назад по історії')
+          }
+        } else if (cmd === 'browser-forward') {
+          if (canGoForward(activePaneId.value)) {
+            goForward(activePaneId.value)
+            showShortcutToast('Mouse Forward', 'Вперед по історії')
+          }
         }
       })
     }
@@ -501,6 +569,8 @@ onUnmounted(() => {
   unsubscribeAppCommand?.()
   unsubscribeDrives?.()
   window.removeEventListener('keydown', handleGlobalShortcuts)
+  window.removeEventListener('mouseup', handleMouseNavigation, true)
+  window.removeEventListener('mousedown', preventMouseButtonDefault, true)
   window.removeEventListener('dragover', preventDragDefault)
   window.removeEventListener('drop', preventDragDefault)
 })

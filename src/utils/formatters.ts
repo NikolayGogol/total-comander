@@ -54,6 +54,26 @@ export function isArchive(item?: any): boolean {
   return ['zip', 'tar', 'gz', 'tgz', 'bz2', 'tbz2', 'xz', '7z', 'rar', 'iso'].includes(ext)
 }
 
+/**
+ * Auto-converts Windows-forbidden characters to visual Unicode homoglyphs,
+ * allowing users to freely name folders/files with '?', ':', '*', '"', '/', '\', '|', '<', '>'
+ * without triggering Win32 ERROR_INVALID_NAME.
+ */
+export function sanitizeWindowsFileName(name: string): string {
+  if (!name) return ''
+  return name
+    .replace(/\?/g, '？') // Fullwidth Question Mark
+    .replace(/:/g, '꞉') // Modifier Letter Colon
+    .replace(/\*/g, '✱') // Heavy Asterisk
+    .replace(/"/g, '”') // Right Double Quotation Mark
+    .replace(/\//g, '⁄') // Fraction Slash
+    .replace(/\\/g, '＼') // Fullwidth Reverse Solidus
+    .replace(/\|/g, '│') // Box Drawings Light Vertical
+    .replace(/</g, '‹') // Single Left-Pointing Angle Quotation Mark
+    .replace(/>/g, '›') // Single Right-Pointing Angle Quotation Mark
+    .trim()
+}
+
 export type FileCategory =
   'folder' | 'exe' | 'archive' | 'image' | 'video' | 'audio' | 'code' | 'doc' | 'system' | 'shortcut' | 'default'
 

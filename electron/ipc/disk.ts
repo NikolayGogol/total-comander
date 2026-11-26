@@ -5,9 +5,13 @@ import fsPromises from 'fs/promises'
 import { runPowerShell, getWindowsLockedFiles } from '../utils'
 
 export const driveInfoCache = new Map<string, { type: string; label: string }>()
+let isRefreshingDriveTypes = false
 
 export async function refreshDriveTypes(): Promise<void> {
-  const script = `
+  if (isRefreshingDriveTypes) return
+  isRefreshingDriveTypes = true
+  try {
+    const script = `
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
 [System.IO.DriveInfo]::GetDrives() | ForEach-Object {
@@ -18,32 +22,54 @@ $OutputEncoding = [System.Text.Encoding]::UTF8
     Write-Output "$n|$t|$lbl"
 }
 `
-  const { stdout } = await runPowerShell(script)
-  if (stdout) {
-    const lines = stdout.split(/\r?\n/)
-    for (const line of lines) {
-      const parts = line.trim().split('|')
-      if (parts.length >= 2) {
-        const letter = parts[0].replace(/[:\\/]/g, '').toUpperCase()
-        if (letter) {
-          const rawLabel = parts[2] || ''
-          const cleanLabel = rawLabel.replace(/[\uFFFD\0]/g, '').trim()
-          driveInfoCache.set(letter, {
-            type: parts[1] || 'Fixed',
-            label: cleanLabel,
-          })
+    const { stdout } = await runPowerShell(script)
+    if (stdout) {
+      const lines = stdout.split(/\r?\n/)
+      for (const line of lines) {
+        const parts = line.trim().split('|')
+        if (parts.length >= 2) {
+          const letter = parts[0].replace(/[:\\/]/g, '').toUpperCase()
+          if (letter) {
+            const rawLabel = parts[2] || ''
+            const cleanLabel = rawLabel.replace(/[\uFFFD\0]/g, '').trim()
+            driveInfoCache.set(letter, {
+              type: parts[1] || 'Fixed',
+              label: cleanLabel,
+            })
+          }
         }
       }
     }
+  } finally {
+    isRefreshingDriveTypes = false
   }
 }
 
 export function setupVolumeWatcher(getMainWindow: () => BrowserWindow | null): () => void {
   let knownDrives = ''
+  let isChecking = false
+
   const timer = setInterval(async () => {
+    if (isChecking) return
+    isChecking = true
     try {
       const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
-      const current = letters.filter((l) => fs.existsSync(`${l}:\\`)).join(',')
+      // Asynchronous non-blocking check to avoid freezing main thread on sleeping/busy external SSDs
+      const detectedLetters: string[] = []
+      await Promise.all(
+        letters.map(async (letter) => {
+          try {
+            await Promise.race([
+              fsPromises.access(`${letter}:\\`, fs.constants.F_OK),
+              new Promise((_, reject) => setTimeout(reject, 300)),
+            ])
+            detectedLetters.push(letter)
+          } catch {}
+        })
+      )
+
+      detectedLetters.sort()
+      const current = detectedLetters.join(',')
       if (knownDrives && current !== knownDrives) {
         await refreshDriveTypes()
         const win = getMainWindow()
@@ -52,8 +78,11 @@ export function setupVolumeWatcher(getMainWindow: () => BrowserWindow | null): (
         }
       }
       knownDrives = current
-    } catch {}
-  }, 2000)
+    } catch {
+    } finally {
+      isChecking = false
+    }
+  }, 2500)
 
   return () => clearInterval(timer)
 }
@@ -109,16 +138,21 @@ export function registerDiskIpc(getMainWindow: () => BrowserWindow | null): void
         }
       }
 
-      // Calculate disk space
-      for (const d of drives) {
-        try {
-          const stat = await fsPromises.statfs(d.path)
-          d.totalSpace = stat.bsize * stat.blocks
-          d.freeSpace = stat.bsize * stat.bavail
-        } catch {
-          // Virtual or unreadable filesystem
-        }
-      }
+      // Calculate disk space in parallel with timeout to prevent hanging on slow/sleeping drives
+      await Promise.all(
+        drives.map(async (d) => {
+          try {
+            const stat = await Promise.race<any>([
+              fsPromises.statfs(d.path),
+              new Promise((_, reject) => setTimeout(reject, 1200)),
+            ])
+            d.totalSpace = stat.bsize * stat.blocks
+            d.freeSpace = stat.bsize * stat.bavail
+          } catch {
+            // Virtual, sleeping or unreadable filesystem
+          }
+        })
+      )
 
       return { success: true, data: drives }
     } catch (err: any) {
@@ -129,7 +163,10 @@ export function registerDiskIpc(getMainWindow: () => BrowserWindow | null): void
   // Get Disk Space for any path
   ipcMain.handle('fs:getDiskSpace', async (_, dirPath: string) => {
     try {
-      const stats = await fsPromises.statfs(dirPath)
+      const stats = await Promise.race<any>([
+        fsPromises.statfs(dirPath),
+        new Promise((_, reject) => setTimeout(reject, 1500)),
+      ])
       return {
         success: true,
         total: stats.bsize * stats.blocks,

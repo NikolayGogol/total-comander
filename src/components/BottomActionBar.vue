@@ -51,18 +51,6 @@
       <span>Folder</span>
     </button>
 
-    <!-- Shift+F4 / New File -->
-    <button
-      class="fn-button"
-      data-tooltip="Створити новий файл (Shift+F4)"
-      data-tooltip-pos="top"
-      title="Створити новий файл (Shift+F4)"
-      @click="$emit('action', 'newfile')"
-    >
-      <span class="fn-key">+File</span>
-      <span>File</span>
-    </button>
-
     <!-- F8 Delete -->
     <button
       class="fn-button"

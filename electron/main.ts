@@ -12,6 +12,7 @@ import { registerClipboardIpc } from './ipc/clipboard'
 import { registerIconsIpc } from './ipc/icons'
 import { registerUnlockerIpc } from './ipc/unlocker'
 import { setupRemoteIpc as registerRemoteIpc } from './ipc/remote'
+import { registerFileWatcherIpc, closeAllWatchers } from './ipc/fileWatcher'
 
 app.setName('Total Commander')
 app.name = 'Total Commander'
@@ -75,6 +76,17 @@ function createWindow(): void {
     }
   })
 
+  // Handle native mouse buttons 4 & 5 (Browser Backward / Browser Forward) and multimedia keys
+  win.on('app-command', (event, cmd) => {
+    if (cmd === 'browser-backward') {
+      event.preventDefault()
+      win?.webContents.send('app:command', 'browser-backward')
+    } else if (cmd === 'browser-forward') {
+      event.preventDefault()
+      win?.webContents.send('app:command', 'browser-forward')
+    }
+  })
+
   win.once('ready-to-show', () => {
     win?.show()
   })
@@ -108,6 +120,7 @@ function setupIpcHandlers(): void {
   registerIconsIpc()
   registerUnlockerIpc()
   registerRemoteIpc()
+  registerFileWatcherIpc(() => win)
 }
 
 app.whenReady().then(() => {
@@ -125,5 +138,6 @@ app.whenReady().then(() => {
 })
 
 app.on('window-all-closed', () => {
+  closeAllWatchers()
   app.quit()
 })

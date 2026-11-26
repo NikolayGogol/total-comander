@@ -29,6 +29,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('drives:changed', listener)
     return () => ipcRenderer.removeListener('drives:changed', listener)
   },
+  watchDirs: (dirs: string[]) => ipcRenderer.send('fs:watchDirs', toPlain(dirs)),
+  onDirChanged: (callback: (data: { dirPath: string; eventType?: string; filename?: string }) => void) => {
+    const listener = (_: any, data: any) => callback(data)
+    ipcRenderer.on('fs:dirChanged', listener)
+    return () => ipcRenderer.removeListener('fs:dirChanged', listener)
+  },
   createFolder: (targetPath: string) => ipcRenderer.invoke('fs:createFolder', targetPath),
   createFile: (targetPath: string) => ipcRenderer.invoke('fs:createFile', targetPath),
   deletePaths: (paths: string[], moveToTrash?: boolean) =>
@@ -87,7 +93,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   findLockingProcesses: (targetPath: string) => ipcRenderer.invoke('unlocker:findLockingProcesses', targetPath),
   killProcesses: (pids: number[]) => ipcRenderer.invoke('unlocker:killProcesses', toPlain(pids)),
   unlockAndExecute: (options: any) => ipcRenderer.invoke('unlocker:unlockAndExecute', toPlain(options)),
-  onAppCommand: (callback: (cmd: 'copy' | 'cut' | 'paste' | 'selectAll' | 'refresh') => void) => {
+  onAppCommand: (
+    callback: (cmd: 'copy' | 'cut' | 'paste' | 'selectAll' | 'refresh' | 'browser-backward' | 'browser-forward') => void
+  ) => {
     const listener = (_: any, cmd: any) => callback(cmd)
     ipcRenderer.on('app:command', listener)
     return () => ipcRenderer.removeListener('app:command', listener)

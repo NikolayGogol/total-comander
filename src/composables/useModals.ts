@@ -1,5 +1,7 @@
-import { reactive, onMounted, onUnmounted, type ComputedRef } from 'vue'
-import type { FileItem, PaneState, TransferProgressData } from '@/types'
+import { reactive, computed, type ComputedRef } from 'vue'
+import type { FileItem, PaneState } from '@/types'
+import { sanitizeWindowsFileName } from '@/utils/formatters'
+import { useFileTransfers } from '@/composables/useFileTransfers'
 
 export function useModals(options: {
   activePaneId: { value: 'left' | 'right' }
@@ -166,13 +168,27 @@ export function useModals(options: {
     showToast("Файл успішно завантажено на комп'ютер", 'success')
   }
 
-  // File Transfer Progress Modal (Real-time traffic, speed, ETA)
-  const transferProgressModal = reactive({
-    open: false,
-    targetDir: '',
-    data: {
+  // File Transfers (Supports concurrent background operations & minimization)
+  const fileTransfers = useFileTransfers({
+    refreshAllPanes,
+    showToast,
+  })
+
+  const runTransferWithProgress = fileTransfers.runTransferWithProgress
+
+  async function cancelCurrentTransfer() {
+    if (fileTransfers.focusedTransfer.value) {
+      await fileTransfers.cancelTransfer(fileTransfers.focusedTransfer.value.operationId)
+    }
+  }
+
+  // Compatibility proxy for single-transfer consumers
+  const transferProgressModal = computed(() => ({
+    open: !!fileTransfers.focusedTransfer.value,
+    targetDir: fileTransfers.focusedTransfer.value?.targetDir || '',
+    data: fileTransfers.focusedTransfer.value?.data || {
       operationId: '',
-      type: 'copy' as 'copy' | 'move',
+      type: 'copy' as const,
       currentFile: '',
       currentDir: '',
       itemsDone: 0,
@@ -186,90 +202,8 @@ export function useModals(options: {
       percent: 0,
       isDone: false,
       canceled: false,
-    } as TransferProgressData,
-  })
-
-  let unsubscribeTransferProgress: (() => void) | null = null
-
-  onMounted(() => {
-    if (window.electronAPI && typeof window.electronAPI.onTransferProgress === 'function') {
-      unsubscribeTransferProgress = window.electronAPI.onTransferProgress((data) => {
-        if (data.operationId === transferProgressModal.data.operationId) {
-          Object.assign(transferProgressModal.data, data)
-        }
-      })
-    }
-  })
-
-  onUnmounted(() => {
-    if (unsubscribeTransferProgress) {
-      unsubscribeTransferProgress()
-      unsubscribeTransferProgress = null
-    }
-  })
-
-  async function runTransferWithProgress(type: 'copy' | 'move', sources: string[], destinationDir: string) {
-    const opId = `${type}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
-    transferProgressModal.targetDir = destinationDir
-    transferProgressModal.data = {
-      operationId: opId,
-      type,
-      currentFile: 'Підготовка...',
-      currentDir: destinationDir,
-      itemsDone: 0,
-      totalItems: sources.length,
-      bytesTransferred: 0,
-      totalBytes: 0,
-      bytesRemaining: 0,
-      speedBytesPerSec: 0,
-      etaSeconds: 0,
-      elapsedSeconds: 0,
-      percent: 0,
-      isDone: false,
-      canceled: false,
-    }
-    transferProgressModal.open = true
-
-    const startTime = Date.now()
-    const res =
-      type === 'copy'
-        ? await window.electronAPI.copyPaths(sources, destinationDir, opId)
-        : await window.electronAPI.movePaths(sources, destinationDir, opId)
-
-    const elapsed = Date.now() - startTime
-
-    if (res.canceled) {
-      transferProgressModal.data.canceled = true
-      showToast('Операцію скасовано користувачем', 'error')
-      setTimeout(() => {
-        transferProgressModal.open = false
-      }, 500)
-      refreshAllPanes()
-      return res
-    }
-
-    if (res.success) {
-      transferProgressModal.data.isDone = true
-      transferProgressModal.data.percent = 100
-      const delay = elapsed < 400 ? 150 : 350
-      setTimeout(() => {
-        transferProgressModal.open = false
-      }, delay)
-      refreshAllPanes()
-    } else {
-      transferProgressModal.open = false
-      showToast(res.error || `Помилка ${type === 'copy' ? 'копіювання' : 'переміщення'}`, 'error')
-    }
-
-    return res
-  }
-
-  async function cancelCurrentTransfer() {
-    if (transferProgressModal.data.operationId && window.electronAPI.cancelTransfer) {
-      await window.electronAPI.cancelTransfer(transferProgressModal.data.operationId)
-      transferProgressModal.data.canceled = true
-    }
-  }
+    },
+  }))
 
   // Right-Click Context Menu
   const contextMenu = reactive({
@@ -616,40 +550,65 @@ export function useModals(options: {
 
     try {
       if (opType === 'mkdir') {
+        const cleanTarget = target.trim()
+        if (!cleanTarget) {
+          showToast('Назва папки не може бути порожньою', 'error')
+          return
+        }
+
+        // Auto-sanitize forbidden Windows chars ('?', ':', '*', '"', '/', '\', '|', '<', '>') into visual Unicode equivalents
+        const safeTarget = sanitizeWindowsFileName(cleanTarget)
         const cur = activePaneState.value.currentPath
-        const sep = cur.endsWith('\\') || cur.endsWith('/') ? '' : cur.includes('\\') ? '\\' : '/'
-        const fullPath = `${cur}${sep}${target}`
+        const sep = cur.endsWith('\\') || cur.endsWith('/') ? '' : cur.includes('/') ? '/' : '\\'
+        const fullPath = `${cur}${sep}${safeTarget}`
+
         const res = await window.electronAPI.createFolder(fullPath)
         if (res.success) {
-          showToast(`Created directory "${target}"`, 'success')
+          showToast(`Створено папку "${cleanTarget}"`, 'success')
           refreshPane(activePaneId.value)
         } else {
-          showToast(`Error creating folder: ${res.error}`, 'error')
+          showToast(`Помилка створення папки: ${res.error}`, 'error')
         }
       } else if (opType === 'newfile') {
+        const cleanTarget = target.trim()
+        if (!cleanTarget) {
+          showToast('Назва файлу не може бути порожньою', 'error')
+          return
+        }
+
+        // Auto-sanitize forbidden Windows chars into visual Unicode equivalents
+        const safeTarget = sanitizeWindowsFileName(cleanTarget)
         const cur = activePaneState.value.currentPath
-        const sep = cur.endsWith('\\') || cur.endsWith('/') ? '' : cur.includes('\\') ? '\\' : '/'
-        const fullPath = `${cur}${sep}${target}`
+        const sep = cur.endsWith('\\') || cur.endsWith('/') ? '' : cur.includes('/') ? '/' : '\\'
+        const fullPath = `${cur}${sep}${safeTarget}`
+
         const res = await window.electronAPI.createFile(fullPath)
         if (res.success) {
-          showToast(`Created file "${target}"`, 'success')
+          showToast(`Створено файл "${cleanTarget}"`, 'success')
           refreshPane(activePaneId.value)
         } else {
-          showToast(`Error creating file: ${res.error}`, 'error')
+          showToast(`Помилка створення файлу: ${res.error}`, 'error')
         }
       } else if (opType === 'rename') {
+        const cleanTarget = target.trim()
+        if (!cleanTarget) {
+          showToast('Назва не може бути порожньою', 'error')
+          return
+        }
+
+        const safeTarget = sanitizeWindowsFileName(cleanTarget)
         const oldPath = rawSources[0]
         const lastSlashIdx = Math.max(oldPath.lastIndexOf('\\'), oldPath.lastIndexOf('/'))
         const parentDir = lastSlashIdx !== -1 ? oldPath.slice(0, lastSlashIdx) : ''
-        const sep = oldPath.includes('\\') ? '\\' : '/'
+        const sep = oldPath.includes('/') ? '/' : '\\'
 
-        const newPath = parentDir ? `${parentDir}${sep}${target}` : target
+        const newPath = parentDir ? `${parentDir}${sep}${safeTarget}` : safeTarget
         const res = await window.electronAPI.renamePath(oldPath, newPath)
         if (res.success) {
-          showToast(`Renamed to "${target}"`, 'success')
+          showToast(`Перейменовано на "${cleanTarget}"`, 'success')
           refreshAllPanes()
         } else {
-          showToast(`Rename error: ${res.error}`, 'error')
+          showToast(`Помилка перейменування: ${res.error}`, 'error')
         }
       } else if (opType === 'copy') {
         const res = await runTransferWithProgress('copy', rawSources, target)
@@ -754,6 +713,7 @@ export function useModals(options: {
     openWithModal,
     remoteConnectionModal,
     transferProgressModal,
+    fileTransfers,
     contextMenu,
     openContextMenu,
     openViewer,

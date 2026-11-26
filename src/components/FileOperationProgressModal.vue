@@ -2,14 +2,52 @@
   <div class="modal-overlay" @click.self="handleBackdropClick">
     <div class="modal-card op-progress-modal-card">
       <div class="modal-header">
-        <div class="modal-title">
-          <component :is="typeIcon" :size="16" class="modal-icon text-accent" />
-          <span>{{ titleText }}</span>
+        <div class="modal-title-group">
+          <div class="modal-title">
+            <component :is="typeIcon" :size="16" class="modal-icon text-accent" />
+            <span>{{ titleText }}</span>
+          </div>
+          <div class="op-status-badge" :class="statusBadgeClass">
+            <span class="status-dot"></span>
+            <span>{{ statusBadgeText }}</span>
+          </div>
         </div>
-        <div class="op-status-badge" :class="statusBadgeClass">
-          <span class="status-dot"></span>
-          <span>{{ statusBadgeText }}</span>
+
+        <div class="modal-header-actions">
+          <button
+            type="button"
+            class="btn-icon-header"
+            title="Згорнути у фон (працювати далі)"
+            @click="$emit('minimize')"
+          >
+            <Minus :size="15" />
+          </button>
+          <button
+            v-if="data.isDone || data.canceled"
+            type="button"
+            class="btn-icon-header"
+            title="Закрити"
+            @click="$emit('close')"
+          >
+            <X :size="15" />
+          </button>
         </div>
+      </div>
+
+      <!-- Transfers switcher tabs when multiple concurrent transfers exist -->
+      <div v-if="activeTransfers && activeTransfers.length > 1" class="transfers-switcher-bar">
+        <button
+          v-for="t in activeTransfers"
+          :key="t.operationId"
+          type="button"
+          class="transfer-tab-btn"
+          :class="{ active: t.operationId === data.operationId }"
+          @click="$emit('select-transfer', t.operationId)"
+        >
+          <component :is="t.type === 'move' ? Move : Copy" :size="12" />
+          <span class="tab-target">{{ getFolderName(t.targetDir) }}</span>
+          <span class="tab-percent">{{ t.data.percent }}%</span>
+        </button>
       </div>
 
       <div class="modal-body">
@@ -89,13 +127,30 @@
         </div>
       </div>
 
-      <!-- Footer with Cancel Button -->
+      <!-- Footer with Minimize to Background & Cancel Buttons -->
       <div class="modal-footer op-progress-footer">
         <span class="footer-hint">{{ footerHintText }}</span>
-        <button type="button" class="btn-secondary btn-cancel-op" :disabled="data.isDone" @click="$emit('cancel')">
-          <X :size="14" />
-          <span>{{ data.isDone ? 'Закрити' : 'Скасувати' }}</span>
-        </button>
+        <div class="footer-buttons">
+          <button
+            v-if="!data.isDone && !data.canceled"
+            type="button"
+            class="btn-secondary btn-minimize-op"
+            title="Згорнути цей процес у фон, щоб продовжити роботу з файлами"
+            @click="$emit('minimize')"
+          >
+            <ArrowDownToLine :size="14" />
+            <span>У фон</span>
+          </button>
+          <button
+            type="button"
+            class="btn-secondary btn-cancel-op"
+            :disabled="data.isDone && !data.canceled"
+            @click="$emit('cancel')"
+          >
+            <X :size="14" />
+            <span>{{ data.isDone ? 'Закрити' : 'Скасувати' }}</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -103,18 +158,21 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import type { TransferProgressData } from '@/types'
+import type { ActiveTransfer, TransferProgressData } from '@/types'
 import { formatBytes, formatDuration } from '@/utils/formatters'
-import { Clock, Copy, FileText, Folder, Move, Timer, X, Zap } from 'lucide-vue-next'
+import { ArrowDownToLine, Clock, Copy, FileText, Folder, Minus, Move, Timer, X, Zap } from 'lucide-vue-next'
 
 const props = defineProps<{
   data: TransferProgressData
   targetDir: string
+  activeTransfers?: ActiveTransfer[]
 }>()
 
 const emit = defineEmits<{
   (e: 'cancel'): void
   (e: 'close'): void
+  (e: 'minimize'): void
+  (e: 'select-transfer', opId: string): void
 }>()
 
 const progressFillRef = ref<HTMLElement | null>(null)
@@ -238,6 +296,15 @@ const footerHintText = computed(() => {
 function handleBackdropClick() {
   if (props.data.isDone || props.data.canceled) {
     emit('close')
+  } else {
+    emit('minimize')
   }
+}
+
+function getFolderName(pathStr: string): string {
+  if (!pathStr) return 'Призначення'
+  const clean = pathStr.replace(/[/\\]+$/, '')
+  const parts = clean.split(/[/\\]/)
+  return parts[parts.length - 1] || pathStr
 }
 </script>

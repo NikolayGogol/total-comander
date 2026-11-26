@@ -121,6 +121,19 @@ export interface TransferProgressData {
   canceled?: boolean
 }
 
+export interface ActiveTransfer {
+  operationId: string
+  type: 'copy' | 'move'
+  sources: string[]
+  destinationDir: string
+  targetDir: string
+  data: TransferProgressData
+  minimized: boolean
+  isDone: boolean
+  canceled: boolean
+  startTime: number
+}
+
 export interface CreateArchiveOptions {
   sources: string[]
   targetPath: string
@@ -145,6 +158,8 @@ export interface ElectronAPI {
   getDiskSpace: (dirPath: string) => Promise<{ success: boolean; free?: number; total?: number; error?: string }>
   ejectVolume: (volumePath: string) => Promise<{ success: boolean; error?: string }>
   onDrivesChanged: (callback: () => void) => () => void
+  watchDirs?: (dirs: string[]) => void
+  onDirChanged?: (callback: (data: { dirPath: string; eventType?: string; filename?: string }) => void) => () => void
   createFolder: (targetPath: string) => Promise<{ success: boolean; error?: string }>
   createFile: (targetPath: string) => Promise<{ success: boolean; error?: string }>
   deletePaths: (paths: string[], moveToTrash?: boolean) => Promise<{ success: boolean; error?: string }>
@@ -239,7 +254,9 @@ export interface ElectronAPI {
   unlockAndExecute: (
     options: UnlockerExecuteOptions
   ) => Promise<{ success: boolean; killedCount?: number; actionExecuted?: string; error?: string }>
-  onAppCommand: (callback: (cmd: 'copy' | 'cut' | 'paste' | 'selectAll' | 'refresh') => void) => () => void
+  onAppCommand: (
+    callback: (cmd: 'copy' | 'cut' | 'paste' | 'selectAll' | 'refresh' | 'browser-backward' | 'browser-forward') => void
+  ) => () => void
   getSystemInfo: () => Promise<SystemInfo>
   openWith: (filePath: string, appPath: string) => Promise<{ success: boolean; error?: string }>
   getInstalledApps: () => Promise<{ success: boolean; apps?: InstalledApp[]; error?: string }>

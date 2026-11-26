@@ -15,14 +15,14 @@
         <!-- New Folder (F7) -->
         <div v-if="opType === 'mkdir'">
           <label class="op-label"
-            >Create directory in: <code>{{ targetDir }}</code></label
+            >Створити папку в: <code>{{ targetDir }}</code></label
           >
           <input
             ref="inputRef"
             v-model="inputText"
             type="text"
             class="form-input"
-            placeholder="New folder name"
+            placeholder="Назва нової папки"
             @keydown.enter="submit"
           />
         </div>
@@ -30,14 +30,14 @@
         <!-- New File -->
         <div v-else-if="opType === 'newfile'">
           <label class="op-label"
-            >Create new file in: <code>{{ targetDir }}</code></label
+            >Створити новий файл у: <code>{{ targetDir }}</code></label
           >
           <input
             ref="inputRef"
             v-model="inputText"
             type="text"
             class="form-input"
-            placeholder="e.g. notes.txt or script.sh"
+            placeholder="наприклад, notes.txt або script.bat"
             @keydown.enter="submit"
           />
         </div>
@@ -45,27 +45,27 @@
         <!-- Rename (F2) -->
         <div v-else-if="opType === 'rename'">
           <label class="op-label"
-            >Rename: <code>{{ sourceItems[0] }}</code></label
+            >Перейменувати: <code>{{ sourceItems[0] }}</code></label
           >
           <input
             ref="inputRef"
             v-model="inputText"
             type="text"
             class="form-input"
-            placeholder="New name"
+            placeholder="Нова назва"
             @keydown.enter="submit"
           />
         </div>
 
         <!-- Copy (F5) -->
         <div v-else-if="opType === 'copy'">
-          <label class="op-label">Copy {{ sourceItems.length }} item(s) to destination directory:</label>
+          <label class="op-label">Копіювати {{ sourceItems.length }} елемент(ів) у цільову папку:</label>
           <input
             ref="inputRef"
             v-model="inputText"
             type="text"
             class="form-input"
-            placeholder="Destination directory"
+            placeholder="Цільова папка"
             @keydown.enter="submit"
           />
           <div class="items-preview-list">
@@ -80,13 +80,13 @@
 
         <!-- Move (F6) -->
         <div v-else-if="opType === 'move'">
-          <label class="op-label">Move {{ sourceItems.length }} item(s) to destination directory:</label>
+          <label class="op-label">Перемістити {{ sourceItems.length }} елемент(ів) у цільову папку:</label>
           <input
             ref="inputRef"
             v-model="inputText"
             type="text"
             class="form-input"
-            placeholder="Destination directory"
+            placeholder="Цільова папка"
             @keydown.enter="submit"
           />
           <div class="items-preview-list">
@@ -122,11 +122,11 @@
       </div>
 
       <div class="modal-footer">
-        <button class="btn-secondary" @click="$emit('cancel')">Cancel (Esc)</button>
+        <button class="btn-secondary" @click="$emit('cancel')">Скасувати (Esc)</button>
         <button
           v-if="opType === 'delete'"
           ref="confirmBtnRef"
-          class="btn-danger"
+          :class="targetDir === 'PERMANENT' ? 'btn-danger' : 'btn-primary'"
           :disabled="isProcessing"
           @click="submit"
         >
@@ -135,7 +135,7 @@
               ? 'Видалення...'
               : targetDir === 'PERMANENT'
                 ? 'Безповоротно видалити (Shift+Del)'
-                : 'У Кошик (Delete)'
+                : 'Перемістити у Кошик (Enter)'
           }}
         </button>
         <button
@@ -145,7 +145,7 @@
           :disabled="isProcessing || (opType !== 'delete' && !inputText.trim())"
           @click="submit"
         >
-          {{ isProcessing ? 'Processing...' : 'Confirm (Enter)' }}
+          {{ isProcessing ? 'Обробка...' : 'Підтвердити (Enter)' }}
         </button>
       </div>
     </div>
@@ -173,18 +173,18 @@ const inputText = ref('')
 const isProcessing = ref(false)
 
 const TITLE_MAP: Record<string, string> = {
-  mkdir: 'Create Directory (F7)',
-  newfile: 'Create File (Shift+F4)',
-  copy: 'Copy Files (F5)',
-  move: 'Move / Rename (F6)',
-  rename: 'Rename (F2)',
+  mkdir: 'Створити папку (F7)',
+  newfile: 'Створити файл (Shift+F4)',
+  copy: 'Копіювати файли (F5)',
+  move: 'Перемістити / Перейменувати (F6)',
+  rename: 'Перейменувати (F2)',
 }
 
 const modalTitle = computed(() => {
   if (props.opType === 'delete') {
-    return props.targetDir === 'PERMANENT' ? 'Permanent Delete (Shift+Del)' : 'Delete Files (F8)'
+    return props.targetDir === 'PERMANENT' ? 'Безповоротне видалення (Shift+Del)' : 'Видалення у Кошик (F8 / Delete)'
   }
-  return TITLE_MAP[props.opType] || 'Operation'
+  return TITLE_MAP[props.opType] || 'Операція'
 })
 
 const ICON_MAP: Record<string, any> = {
@@ -231,9 +231,9 @@ function handleModalKeyDown(e: KeyboardEvent) {
 
 onMounted(() => {
   if (props.opType === 'mkdir') {
-    inputText.value = 'New Folder'
+    inputText.value = 'Нова папка'
   } else if (props.opType === 'newfile') {
-    inputText.value = 'new_file.txt'
+    inputText.value = 'новий_файл.txt'
   } else if (props.opType === 'copy' || props.opType === 'move') {
     inputText.value = props.targetDir
   } else if (props.opType === 'rename' && props.sourceItems[0]) {

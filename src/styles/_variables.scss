@@ -177,6 +177,30 @@ $blur-modal: blur(8px);
   --color-audio: #f472b6;
   --color-system: #64748b;
   --row-alt-bg: rgba(255, 255, 255, 0.015);
+
+  // Drive Bar Tokens (Dark Theme)
+  --drive-active-text: #60a5fa;
+  --drive-active-name: #f8fafc;
+  --drive-active-badge-bg: rgba(59, 130, 246, 0.22);
+  --drive-active-badge-text: #bfdbfe;
+
+  --drive-usb-text: #34d399;
+  --drive-usb-bg: rgba(16, 185, 129, 0.08);
+  --drive-usb-border: rgba(16, 185, 129, 0.35);
+  --drive-usb-hover-bg: rgba(16, 185, 129, 0.16);
+  --drive-usb-hover-text: #6ee7b7;
+  --drive-usb-hover-border: rgba(16, 185, 129, 0.6);
+  --drive-usb-active-bg: rgba(16, 185, 129, 0.24);
+  --drive-usb-active-text: #f0fdf4;
+  --drive-usb-active-icon: #34d399;
+  --drive-usb-active-border: #10b981;
+  --drive-usb-badge-bg: rgba(16, 185, 129, 0.15);
+  --drive-usb-badge-text: #6ee7b7;
+  --drive-usb-active-badge-bg: rgba(16, 185, 129, 0.28);
+  --drive-usb-active-badge-text: #a7f3d0;
+  --drive-usb-active-badge-border: rgba(16, 185, 129, 0.4);
+  --drive-usb-eject: #6ee7b7;
+  --drive-usb-active-eject: #a7f3d0;
 }
 
 [data-theme='light'] {
@@ -238,6 +262,30 @@ $blur-modal: blur(8px);
   --color-audio: #db2777;
   --color-system: #64748b;
   --row-alt-bg: rgba(0, 0, 0, 0.022);
+
+  // Drive Bar Tokens (High-Contrast for Light Theme)
+  --drive-active-text: #1d4ed8;
+  --drive-active-name: #0f172a;
+  --drive-active-badge-bg: rgba(37, 99, 235, 0.12);
+  --drive-active-badge-text: #1d4ed8;
+
+  --drive-usb-text: #047857;
+  --drive-usb-bg: rgba(5, 150, 105, 0.08);
+  --drive-usb-border: rgba(5, 150, 105, 0.35);
+  --drive-usb-hover-bg: rgba(5, 150, 105, 0.14);
+  --drive-usb-hover-text: #065f46;
+  --drive-usb-hover-border: rgba(5, 150, 105, 0.55);
+  --drive-usb-active-bg: rgba(5, 150, 105, 0.18);
+  --drive-usb-active-text: #064e3b;
+  --drive-usb-active-icon: #047857;
+  --drive-usb-active-border: #059669;
+  --drive-usb-badge-bg: rgba(5, 150, 105, 0.12);
+  --drive-usb-badge-text: #047857;
+  --drive-usb-active-badge-bg: rgba(5, 150, 105, 0.2);
+  --drive-usb-active-badge-text: #064e3b;
+  --drive-usb-active-badge-border: rgba(5, 150, 105, 0.35);
+  --drive-usb-eject: #047857;
+  --drive-usb-active-eject: #064e3b;
 }
 
 // --- Dynamic SCSS Aliases (binds SCSS $color-* variables to CSS theme custom properties) ---

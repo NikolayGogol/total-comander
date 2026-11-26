@@ -1,10 +1,10 @@
-import { ipcMain, shell } from 'electron'
+import { ipcMain } from 'electron'
 import { execFile } from 'child_process'
 import path from 'path'
 import os from 'os'
 import fs from 'fs'
 import fsPromises from 'fs/promises'
-import { safeEnsureDir } from '../utils'
+import { safeEnsureDir, sendToRecycleBin } from '../utils'
 
 const PS_SCRIPT = `
 param([string]$targetPath)
@@ -231,12 +231,7 @@ export function registerUnlockerIpc(): void {
           if (permanentDelete) {
             await fsPromises.rm(targetPath, { recursive: true, force: true })
           } else {
-            try {
-              await shell.trashItem(targetPath)
-            } catch {
-              // Fallback to permanent rm if trash fails on locked/system media
-              await fsPromises.rm(targetPath, { recursive: true, force: true })
-            }
+            await sendToRecycleBin(targetPath)
           }
           return { success: true, killedCount: pidsToKill.length, actionExecuted: 'delete' }
         }

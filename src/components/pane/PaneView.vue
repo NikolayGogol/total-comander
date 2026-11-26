@@ -1,5 +1,11 @@
 <template>
-  <div class="pane-card" :class="{ 'is-active': isActive }" @focus="$emit('activate')" @click="$emit('activate')">
+  <div
+    class="pane-card"
+    :class="{ 'is-active': isActive }"
+    :data-pane-id="paneId"
+    @focus="$emit('activate')"
+    @click="$emit('activate')"
+  >
     <!-- Pane Tabs -->
     <PaneTabs
       :tabs="pane.tabs"
@@ -7,6 +13,9 @@
       @switch-tab="(id) => $emit('switch-tab', id)"
       @close-tab="(id) => $emit('close-tab', id)"
       @new-tab="$emit('new-tab')"
+      @duplicate-tab="(id) => $emit('duplicate-tab', id)"
+      @close-other-tabs="(id) => $emit('close-other-tabs', id)"
+      @close-tabs-to-right="(id) => $emit('close-tabs-to-right', id)"
     />
 
     <!-- Navigation Header -->
@@ -87,6 +96,9 @@ defineEmits<{
   (e: 'switch-tab', tabId: string): void
   (e: 'new-tab'): void
   (e: 'close-tab', tabId: string): void
+  (e: 'duplicate-tab', tabId: string): void
+  (e: 'close-other-tabs', tabId: string): void
+  (e: 'close-tabs-to-right', tabId: string): void
   (e: 'update-cursor', index: number): void
   (e: 'toggle-select', path: string): void
   (e: 'select-range', fromIndex: number, toIndex: number): void

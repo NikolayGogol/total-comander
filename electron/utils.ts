@@ -2,6 +2,7 @@ import path from 'path'
 import fs from 'fs'
 import fsPromises from 'fs/promises'
 import { exec, execSync } from 'child_process'
+import { shell } from 'electron'
 
 export function formatPermissions(mode: number, isDirectory: boolean): string {
   const type = isDirectory ? 'd' : '-'
@@ -17,6 +18,26 @@ export function formatPermissions(mode: number, isDirectory: boolean): string {
     mode & 0o001 ? 'x' : '-',
   ].join('')
   return type + perms
+}
+
+/**
+ * Auto-converts Windows-forbidden characters to visual Unicode homoglyphs,
+ * allowing users to freely name folders/files with '?', ':', '*', '"', '/', '\', '|', '<', '>'
+ * without triggering Win32 ERROR_INVALID_NAME.
+ */
+export function sanitizeWindowsFileName(name: string): string {
+  if (!name) return ''
+  return name
+    .replace(/\?/g, '？') // Fullwidth Question Mark
+    .replace(/:/g, '꞉') // Modifier Letter Colon
+    .replace(/\*/g, '✱') // Heavy Asterisk
+    .replace(/"/g, '”') // Right Double Quotation Mark
+    .replace(/\//g, '⁄') // Fraction Slash
+    .replace(/\\/g, '＼') // Fullwidth Reverse Solidus
+    .replace(/\|/g, '│') // Box Drawings Light Vertical
+    .replace(/</g, '‹') // Single Left-Pointing Angle Quotation Mark
+    .replace(/>/g, '›') // Single Right-Pointing Angle Quotation Mark
+    .trim()
 }
 
 export function runPowerShell(script: string): Promise<{ stdout: string; stderr: string; error?: string }> {
@@ -38,6 +59,43 @@ export function runPowerShell(script: string): Promise<{ stdout: string; stderr:
       })
     })
   })
+}
+
+export async function sendToRecycleBin(targetPath: string): Promise<void> {
+  const normalized = path.resolve(targetPath)
+
+  // 1. First attempt: Electron native shell.trashItem
+  try {
+    await shell.trashItem(normalized)
+    return
+  } catch (err: any) {
+    console.warn(
+      `[sendToRecycleBin] shell.trashItem failed for "${normalized}": ${err?.message}. Attempting Win32 VisualBasic fallback...`
+    )
+  }
+
+  // 2. Second attempt: Win32 Microsoft.VisualBasic.FileIO.FileSystem SendToRecycleBin
+  if (process.platform === 'win32') {
+    const escaped = normalized.replace(/'/g, "''")
+    const script = `
+Add-Type -AssemblyName Microsoft.VisualBasic
+$p = '${escaped}'
+if (Test-Path -LiteralPath $p -PathType Container) {
+  [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($p, [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs, [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin)
+} elseif (Test-Path -LiteralPath $p -PathType Leaf) {
+  [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($p, [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs, [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin)
+} else {
+  throw "Елемент не знайдено: $p"
+}
+`
+    const { error, stderr } = await runPowerShell(script)
+    if (error || stderr) {
+      throw new Error(`Не вдалося перемістити у Кошик: ${stderr || error}`)
+    }
+    return
+  }
+
+  throw new Error(`Не вдалося перемістити "${normalized}" у Кошик`)
 }
 
 export function getAppIcon(): string | undefined {

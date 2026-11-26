@@ -4,6 +4,24 @@ const path = require('path')
 const pkgPath = path.resolve(__dirname, '../package.json')
 const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'))
 
+const shouldBump = process.argv.includes('--bump')
+
+function bumpPatchVersion(version) {
+  const parts = String(version).split('.')
+  if (parts.length === 3 && parts.every((p) => /^\d+$/.test(p))) {
+    parts[2] = String(parseInt(parts[2], 10) + 1)
+    return parts.join('.')
+  }
+  return version
+}
+
+if (shouldBump) {
+  const oldVersion = pkg.version
+  pkg.version = bumpPatchVersion(oldVersion)
+  fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n', 'utf-8')
+  console.log(`[build-info] Auto-bumped version in package.json: ${oldVersion} -> ${pkg.version}`)
+}
+
 const now = new Date()
 const pad = (n) => String(n).padStart(2, '0')
 const year = now.getFullYear()
